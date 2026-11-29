@@ -19,6 +19,8 @@ from app.services.channel_mgmt import ChannelMgmtService
 from app.services.product import ProductService
 from app.services.early_settle import EarlySettleService
 from app.services.overdue_penalty import OverduePenaltyService
+from app.services.bank_receipt import BankReceiptService
+from app.services.repayment_todo import RepaymentTodoService
 from app.services.blacklist import BlacklistService
 from app.services.report import ReportService
 from app.services.internal_audit import InternalAuditService
@@ -41,6 +43,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "product": ProductService(),
     "early_settle": EarlySettleService(),
     "overdue_penalty": OverduePenaltyService(),
+    "bank_receipt": BankReceiptService(),
+    "repayment_todo": RepaymentTodoService(),
     "blacklist": BlacklistService(),
     "report": ReportService(),
     "internal_audit": InternalAuditService(),

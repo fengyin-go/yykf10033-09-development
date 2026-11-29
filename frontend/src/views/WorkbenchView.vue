@@ -86,6 +86,28 @@
       </form>
     </div>
 
+    <div v-if="customModal.show" class="modal-backdrop" data-testid="custom-action-modal">
+      <form class="modal" @submit.prevent="submitCustomAction">
+        <h3>{{ customModal.title }}</h3>
+        <p class="modal-tip">{{ customModal.tip }}</p>
+        <label v-for="field in customModalFields" :key="field.key" class="create-field">
+          <span>{{ field.label }}</span>
+          <input
+            v-model="customModal.values[field.key]"
+            :data-testid="`custom-${field.key}`"
+            :required="field.required"
+            :placeholder="field.placeholder"
+          />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="customModal.show = false">取消</button>
+          <button class="btn primary" data-testid="submit-custom" type="submit" :disabled="customModal.submitting">
+            {{ customModal.submitting ? '提交中…' : '确认办理' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
     <!-- 跨模块联动展示 -->
     <section v-if="crossFlowData.tips.length" class="cross-module-section">
       <h3>跨模块联动</h3>
@@ -118,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import {
   createEntry,
@@ -127,8 +149,39 @@ import {
   moduleMeta,
   runAction as applyAction,
   loadOverview,
+  receiveInstallment,
+  revokeSettlement,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+
+// 需要专用弹窗承载跨模块编排的动作，其余动作仍走通用动作入口。
+const CUSTOM_ACTIONS: Record<string, 'revoke' | 'installment'> = {
+  'early_settle:撤销办理': 'revoke',
+  'repayment:登记期款': 'installment',
+}
+
+const customModal = reactive({
+  show: false,
+  submitting: false,
+  kind: 'revoke' as 'revoke' | 'installment',
+  title: '',
+  tip: '',
+  rowId: 0,
+  values: {} as Record<string, string>,
+})
+
+const customModalFields = computed(() => {
+  if (customModal.kind === 'revoke') {
+    return [
+      { key: 'operator', label: '经办人员', required: true, placeholder: '如：经办柜员' },
+      { key: 'reason', label: '撤销原因', required: true, placeholder: '如：客户申请撤销提前结清' },
+    ]
+  }
+  return [
+    { key: 'receiptNo', label: '银行回单编号', required: true, placeholder: '如：RCPT-P3-003' },
+    { key: 'operator', label: '经办人员', required: true, placeholder: '如：经办柜员' },
+  ]
+})
 
 // 跨模块联动关系映射
 const CROSS_FLOW_MAP: Record<string, { label: string; targets: Array<{ key: string; name: string; desc: string }> }> = {
@@ -254,12 +307,45 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  const customKind = CUSTOM_ACTIONS[`${props.moduleKey}:${action}`]
+  if (customKind) {
+    customModal.kind = customKind
+    customModal.rowId = Number(row.id)
+    customModal.show = true
+    customModal.submitting = false
+    customModal.values = customKind === 'revoke'
+      ? { operator: '经办柜员', reason: '客户申请撤销提前结清' }
+      : { receiptNo: '', operator: '经办柜员' }
+    customModal.title = customKind === 'revoke' ? '撤销办理（提前结清）' : '登记普通期款收款'
+    customModal.tip = customKind === 'revoke'
+      ? `提前还款单 #${row.id}：撤销后恢复普通期次办理，在途结清款转待银行确认并生成还款待办。`
+      : `还款记录 #${row.id}：回单将关联本普通期次，同一回单重复提交只记一次。`
+    return
+  }
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+async function submitCustomAction() {
+  customModal.submitting = true
+  errorMessage.value = ''
+  try {
+    const values = customModal.values
+    const result = customModal.kind === 'revoke'
+      ? await revokeSettlement(customModal.rowId, values.operator, values.reason)
+      : await receiveInstallment(customModal.rowId, values.receiptNo, values.operator)
+    if (!result.ok) throw new Error(result.message)
+    customModal.show = false
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '办理失败'
+  } finally {
+    customModal.submitting = false
   }
 }
 

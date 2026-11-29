@@ -59,3 +59,62 @@ export async function loadOverview(): Promise<OverviewResult> {
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
 }
+
+// ---- 提前结清撤销办理专用接口 ----
+
+export type SettleActionResult = {
+  ok: boolean
+  message: string
+  entry?: EntryRow | null
+  [key: string]: unknown
+}
+
+async function settlePost(path: string, body: Record<string, unknown>): Promise<SettleActionResult> {
+  const response = await request(`/api/settle${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  return await response.json()
+}
+
+async function settleGet(path: string): Promise<Record<string, unknown>> {
+  const response = await request(`/api/settle${path}`)
+  if (!response.ok) throw new Error('撤销办理数据读取失败')
+  return await response.json()
+}
+
+export function buildDemoContract(operator = '客户经理A'): Promise<SettleActionResult> {
+  return settlePost('/demo-contract', { operator })
+}
+
+export function revokeSettlement(
+  id: number,
+  operator: string,
+  reason: string,
+): Promise<SettleActionResult> {
+  return settlePost(`/early-settles/${id}/revoke`, { operator, reason })
+}
+
+export function receiveInstallment(
+  repaymentId: number,
+  receiptNo: string,
+  operator: string,
+): Promise<SettleActionResult> {
+  return settlePost(`/installments/${repaymentId}/receive`, { receipt_no: receiptNo, operator })
+}
+
+export function receiveLateSettlement(
+  settleId: number,
+  receiptNo: string,
+  operator: string,
+): Promise<SettleActionResult> {
+  return settlePost(`/early-settles/${settleId}/late-receipt`, { receipt_no: receiptNo, operator })
+}
+
+export function fetchCollectability(repaymentId: number): Promise<Record<string, unknown>> {
+  return settleGet(`/installments/${repaymentId}/collectability`)
+}
+
+export function fetchReconciliation(contractNo: string): Promise<Record<string, unknown>> {
+  return settleGet(`/contracts/${encodeURIComponent(contractNo)}/reconciliation`)
+}

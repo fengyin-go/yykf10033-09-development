@@ -10,10 +10,15 @@ from app.seed import SEED_ROWS
 
 
 class Store:
+    # 撤销办理引入的新业务表；无示例数据时也先建空表，保证模块清单与服务注册表一致。
+    EXTRA_MODULES = ("bank_receipt", "repayment_todo")
+
     def __init__(self) -> None:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        for name in self.EXTRA_MODULES:
+            self._tables.setdefault(name, [])
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)
